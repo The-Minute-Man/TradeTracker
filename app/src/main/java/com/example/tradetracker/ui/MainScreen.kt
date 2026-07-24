@@ -16,24 +16,35 @@ import androidx.compose.ui.unit.sp
 import com.example.tradetracker.data.Trade
 import com.example.tradetracker.ui.components.Logo
 import com.google.firebase.auth.FirebaseAuth
+import com.example.tradetracker.data.KiteApiService
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 @Composable
-fun MainScreen(onSignOut: () -> Unit) {
+fun MainScreen(onSignOut: () -> Unit, kiteApiService: KiteApiService, requestToken: String?) {
     var selectedTabIndex by remember { mutableStateOf(0) }
     val tabs = listOf("TODAY", "HISTORY", "BY TICKER", "SETTINGS")
 
     Scaffold(
-        topBar = {
-            TabRow(
-                selectedTabIndex = selectedTabIndex,
+        bottomBar = {
+            NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
+                val icons = listOf(
+                    androidx.compose.material.icons.Icons.Filled.Home,
+                    androidx.compose.material.icons.Icons.Filled.History,
+                    androidx.compose.material.icons.Icons.Filled.List,
+                    androidx.compose.material.icons.Icons.Filled.Settings
+                )
                 tabs.forEachIndexed { index, title ->
-                    Tab(
+                    NavigationBarItem(
                         selected = selectedTabIndex == index,
                         onClick = { selectedTabIndex = index },
-                        text = { Text(title) }
+                        icon = { Icon(icons[index], contentDescription = title) },
+                        label = { Text(title, fontSize = 10.sp) }
                     )
                 }
             }
@@ -41,17 +52,42 @@ fun MainScreen(onSignOut: () -> Unit) {
     ) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
             when (selectedTabIndex) {
-                0 -> TodayTab()
+                0 -> TodayTab(kiteApiService, requestToken)
                 1 -> HistoryTab()
                 2 -> ByTickerTab()
-                3 -> SettingsTab(onSignOut = onSignOut)
+                3 -> SettingsTab(onSignOut = onSignOut, kiteApiService = kiteApiService)
             }
         }
     }
 }
 
 @Composable
-fun TodayTab() {
+fun TodayTab(kiteApiService: KiteApiService, requestToken: String?) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var trades by remember { mutableStateOf<List<Trade>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(requestToken) {
+        if (requestToken != null) {
+            isLoading = true
+            coroutineScope.launch {
+                val token = kiteApiService.getAccessToken(requestToken)
+                if (token != null) {
+                    val fetchedTrades = kiteApiService.getTrades()
+                    if (fetchedTrades != null) {
+                        trades = fetchedTrades
+                    } else {
+                        android.widget.Toast.makeText(context, "Failed to fetch trades", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    android.widget.Toast.makeText(context, "Failed to get access token", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                isLoading = false
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -74,23 +110,30 @@ fun TodayTab() {
         }
 
         Button(
-            onClick = { /* TODO: Hook for Kite OAuth API redirect */ },
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+            onClick = {
+                if (kiteApiService.apiKey.isEmpty()) {
+                    android.widget.Toast.makeText(context, "Please set API Key in Settings first", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    val url = "https://kite.trade/connect/login?v=3&api_key=${kiteApiService.apiKey}"
+                    val intent = CustomTabsIntent.Builder().build()
+                    intent.launchUrl(context, url.toUri())
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            enabled = !isLoading
         ) {
-            Text("Sync with Kite")
+            Text(if (isLoading) "Syncing..." else "Sync with Kite")
         }
 
         Text("Today's Trades", fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
         
-        // Placeholder for LazyColumn
-        val dummyTrades = listOf(
-            Trade(tradingSymbol = "RELIANCE", tradeType = "buy", quantity = 10, price = 2500.0),
-            Trade(tradingSymbol = "TCS", tradeType = "sell", quantity = 5, price = 3500.0)
-        )
-        
-        LazyColumn {
-            items(dummyTrades) { trade ->
-                TradeItem(trade)
+        if (trades.isEmpty()) {
+            Text("No trades synced yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn {
+                items(trades) { trade ->
+                    TradeItem(trade)
+                }
             }
         }
     }
@@ -128,13 +171,36 @@ fun ByTickerTab() {
 }
 
 @Composable
-fun SettingsTab(onSignOut: () -> Unit) {
+fun SettingsTab(onSignOut: () -> Unit, kiteApiService: KiteApiService) {
+    var apiKey by remember { mutableStateOf(kiteApiService.apiKey) }
+    var apiSecret by remember { mutableStateOf(kiteApiService.apiSecret) }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Logo(modifier = Modifier.padding(bottom = 32.dp))
         
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = { 
+                apiKey = it
+                kiteApiService.apiKey = it 
+            },
+            label = { Text("Kite API Key") },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        )
+
+        OutlinedTextField(
+            value = apiSecret,
+            onValueChange = { 
+                apiSecret = it
+                kiteApiService.apiSecret = it 
+            },
+            label = { Text("Kite API Secret") },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+        )
+
         Button(
             onClick = { /* Export CSV Intent */ },
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)

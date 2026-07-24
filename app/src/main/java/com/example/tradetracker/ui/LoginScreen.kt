@@ -41,11 +41,22 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
         
         Spacer(modifier = Modifier.height(16.dp))
         
+        var passwordVisible by remember { mutableStateOf(false) }
+
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
             label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                val image = if (passwordVisible)
+                    androidx.compose.material.icons.Icons.Filled.run { androidx.compose.material.icons.Icons.Filled.Visibility } // Note: compose.material.icons might need to be imported or fully qualified
+                else androidx.compose.material.icons.Icons.Filled.run { androidx.compose.material.icons.Icons.Filled.VisibilityOff }
+
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(imageVector = image, contentDescription = if (passwordVisible) "Hide password" else "Show password")
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -65,6 +76,8 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                 Toast.makeText(context, "Login Failed: ${task.exception?.message}", Toast.LENGTH_SHORT).show()
                             }
                         }
+                } else {
+                    Toast.makeText(context, "Please enter both email and password.", Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -88,6 +101,8 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                 Toast.makeText(context, "Sign Up Failed: ${task.exception?.message}", Toast.LENGTH_SHORT).show()
                             }
                         }
+                } else {
+                    Toast.makeText(context, "Please enter both email and password.", Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth(),

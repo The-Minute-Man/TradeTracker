@@ -1,21 +1,17 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    id("com.google.gms.google-services")
+        id("com.google.gms.google-services")
 }
 
 android {
     namespace = "com.example.tradetracker"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.example.tradetracker"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
 
@@ -67,4 +63,12 @@ dependencies {
     // Add Coil for SVG loading
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("io.coil-kt:coil-svg:2.6.0")
+    implementation("androidx.compose.material:material-icons-extended")
+    
+    // Add Networking and JSON parsing
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.10.1")
+    
+    // Add Chrome Custom Tabs for OAuth
+    implementation("androidx.browser:browser:1.8.0")
 }
